@@ -31,43 +31,8 @@ export default function DashboardLayout({
 
   return (
     <>
-      {/* Sidebar - Desktop */}
-      <nav className="hidden md:flex fixed left-0 top-0 h-full w-20 flex-col items-center py-8 bg-tertiary shadow-xl z-50 space-y-6">
-        <div className="mb-8">
-          <span className="material-symbols-outlined text-[28px] font-black text-on-tertiary">
-            school
-          </span>
-        </div>
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`relative flex items-center justify-center w-12 h-12 transition-all duration-300 scale-105 active:scale-95 ${
-              isActive(item.href)
-                ? "rounded-xl bg-secondary text-on-secondary after:content-[''] after:absolute after:left-[-16px] after:w-1 after:h-8 after:bg-secondary after:rounded-r-full"
-                : "text-on-tertiary-fixed-variant opacity-60 hover:opacity-100 hover:text-secondary"
-            }`}
-            title={item.label}
-          >
-            <span
-              className={`material-symbols-outlined ${isActive(item.href) ? "icon-fill" : ""}`}
-            >
-              {item.icon}
-            </span>
-          </Link>
-        ))}
-        <div className="flex-grow"></div>
-        <Link
-          href="#"
-          className="flex items-center justify-center w-12 h-12 text-on-tertiary-fixed-variant opacity-60 hover:opacity-100 hover:text-secondary transition-all duration-300 scale-105 active:scale-95"
-          title="Settings"
-        >
-          <span className="material-symbols-outlined">settings</span>
-        </Link>
-      </nav>
-
       {/* Top Navigation - Desktop */}
-      <header className="hidden md:flex fixed top-4 right-8 left-28 h-20 rounded-full bg-surface/80 backdrop-blur-md shadow-sm justify-between items-center px-8 max-w-[1440px] mx-auto z-40">
+      <header className="hidden md:flex fixed top-4 right-8 left-8 h-20 rounded-full bg-surface/80 backdrop-blur-md shadow-sm justify-between items-center px-8 max-w-[1440px] mx-auto z-40">
         <div className="flex items-center gap-2">
           <span className="w-8 h-8 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center font-bold text-sm">
             P
@@ -130,7 +95,7 @@ export default function DashboardLayout({
       </nav>
 
       {/* Main Content */}
-      <main className="md:ml-28 pt-24 md:pt-32 pb-24 md:pb-12 px-4 md:px-8 max-w-[1440px] mx-auto min-h-screen flex flex-col">
+      <main className="pt-24 md:pt-32 pb-24 md:pb-12 px-4 md:px-8 max-w-[1440px] mx-auto min-h-screen flex flex-col">
         {children}
       </main>
     </>
