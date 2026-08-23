@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useAuth } from "@/components/auth-provider";
+
 const navItems = [
   { href: "/student", icon: "dashboard", label: "Dashboard" },
   { href: "/student/drives", icon: "work", label: "Drives" },
@@ -17,12 +19,23 @@ const topNavItems = [
   { href: "/student/profile", label: "Profile" },
 ];
 
+function displayName(email: string | null): string {
+  if (!email) return "Student";
+  const local = email.split("@")[0];
+  return local
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export default function StudentPortalLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { principal, signOut } = useAuth();
 
   const isActive = (href: string) => {
     if (href === "/student") return pathname === "/student";
@@ -67,17 +80,22 @@ export default function StudentPortalLayout({
           <div className="flex items-center gap-2 pl-2 border-l border-surface-variant">
             <div className="text-right hidden lg:block">
               <p className="text-[12px] leading-[16px] font-[600] font-label-sm text-primary">
-                Priya Sharma
+                {displayName(principal.email)}
               </p>
               <p className="text-[10px] text-on-surface-variant">
-                CSE · CS2024001
+                {principal.email}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-secondary-fixed cursor-pointer bg-secondary-fixed-dim flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              title="Sign out"
+              className="w-10 h-10 rounded-full overflow-hidden border-2 border-secondary-fixed cursor-pointer bg-secondary-fixed-dim flex items-center justify-center hover:bg-secondary-fixed transition-colors"
+            >
               <span className="material-symbols-outlined text-on-secondary-fixed-variant text-xl">
                 person
               </span>
-            </div>
+            </button>
           </div>
         </div>
       </header>

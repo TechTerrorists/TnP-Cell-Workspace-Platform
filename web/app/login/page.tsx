@@ -1,20 +1,65 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export default function StudentLoginPage() {
+import { createClient } from "@/lib/supabase/client";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        setError(
+          error.message === "Invalid login credentials"
+            ? "Incorrect email or password."
+            : error.message
+        );
+        return;
+      }
+      const next =
+        new URLSearchParams(window.location.search).get("next") ?? "/";
+      router.replace(next);
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleOAuth(provider: "google" | "azure") {
+    setError(null);
+    const { error } = await createClient().auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) {
+      setError(`${provider} sign-in is not configured yet.`);
+    }
+  }
 
   return (
     <div className="min-h-screen flex">
       {/* Left Hero Panel - Desktop Only */}
       <div className="hidden lg:flex w-1/2 bg-tertiary text-on-tertiary relative overflow-hidden flex-col justify-between p-12">
-        {/* Atmospheric Glows */}
         <div className="absolute -top-24 -left-24 w-96 h-96 bg-secondary-fixed rounded-full blur-[120px] opacity-20 pointer-events-none"></div>
         <div className="absolute bottom-0 right-0 w-[28rem] h-[28rem] bg-secondary-fixed rounded-full blur-[140px] opacity-10 pointer-events-none"></div>
 
-        {/* Branding */}
         <div className="relative z-10 flex items-center gap-2">
           <span className="w-10 h-10 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center font-bold">
             P
@@ -24,7 +69,6 @@ export default function StudentLoginPage() {
           </span>
         </div>
 
-        {/* Hero Copy */}
         <div className="relative z-10 max-w-lg">
           <h1 className="text-[48px] leading-[56px] tracking-[-0.02em] font-[300] font-display-kpi text-on-primary mb-6">
             Your placement journey,
@@ -38,7 +82,6 @@ export default function StudentLoginPage() {
           </p>
         </div>
 
-        {/* Stats Strip */}
         <div className="relative z-10 grid grid-cols-3 gap-4">
           {[
             { value: "42", label: "Active Drives" },
@@ -77,24 +120,32 @@ export default function StudentLoginPage() {
               <span className="material-symbols-outlined text-[14px]">
                 school
               </span>
-              Student Portal
+              Institution Portal
             </span>
             <h2 className="text-[32px] leading-[40px] tracking-[-0.01em] font-[600] font-headline-lg text-primary mb-2">
               Welcome back
             </h2>
             <p className="text-[16px] leading-[24px] font-[400] font-body-md text-on-surface-variant">
-              Sign in to access your placement dashboard.
+              Sign in with your official institution email.
             </p>
           </div>
 
-          <form className="space-y-5" onSubmit={(e) => e.preventDefault()}>
-            {/* Email */}
+          {error && (
+            <div className="mb-5 flex items-start gap-2 rounded-2xl bg-error-container/60 border border-error/30 px-4 py-3 text-[13px] leading-[20px] font-body-md text-on-error-container">
+              <span className="material-symbols-outlined text-[18px] mt-0.5">
+                error
+              </span>
+              {error}
+            </div>
+          )}
+
+          <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
               <label
                 htmlFor="email"
                 className="block text-[12px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider text-on-surface-variant mb-2"
               >
-                College Email
+                Institutional Email
               </label>
               <div className="relative">
                 <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl">
@@ -103,14 +154,16 @@ export default function StudentLoginPage() {
                 <input
                   id="email"
                   type="email"
-                  placeholder="priya.sharma@college.edu"
-                  defaultValue="priya.sharma@college.edu"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@ipu.ac.in"
+                  autoComplete="email"
                   className="w-full bg-surface-container-lowest border border-surface-variant rounded-2xl pl-12 pr-4 py-3.5 text-[16px] leading-[24px] font-body-md text-on-surface placeholder:text-outline-variant focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all shadow-sm"
                 />
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <div className="flex justify-between items-center mb-2">
                 <label
@@ -133,8 +186,11 @@ export default function StudentLoginPage() {
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  defaultValue="password123"
+                  autoComplete="current-password"
                   className="w-full bg-surface-container-lowest border border-surface-variant rounded-2xl pl-12 pr-12 py-3.5 text-[16px] leading-[24px] font-body-md text-on-surface placeholder:text-outline-variant focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all shadow-sm"
                 />
                 <button
@@ -149,30 +205,15 @@ export default function StudentLoginPage() {
               </div>
             </div>
 
-            {/* Remember Me */}
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                defaultChecked
-                className="w-4 h-4 rounded accent-black cursor-pointer"
-              />
-              <span className="text-[14px] leading-[20px] font-body-md text-on-surface-variant">
-                Keep me signed in on this device
-              </span>
-            </label>
-
-            {/* Submit */}
-            <Link href="/student" passHref legacyBehavior>
-              <button
-                type="button"
-                className="w-full bg-secondary-fixed text-on-secondary-fixed py-4 rounded-full text-[16px] leading-[24px] font-[600] font-headline-lg hover:bg-secondary-fixed-dim active:scale-[0.98] transition-all pill-squeeze shadow-[0_8px_24px_rgba(183,246,79,0.4)]"
-              >
-                Sign In
-              </button>
-            </Link>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-secondary-fixed text-on-secondary-fixed py-4 rounded-full text-[16px] leading-[24px] font-[600] font-headline-lg hover:bg-secondary-fixed-dim active:scale-[0.98] transition-all pill-squeeze shadow-[0_8px_24px_rgba(183,246,79,0.4)] disabled:opacity-60 disabled:pointer-events-none"
+            >
+              {loading ? "Signing In…" : "Sign In"}
+            </button>
           </form>
 
-          {/* Divider */}
           <div className="flex items-center gap-4 my-8">
             <div className="flex-grow h-px bg-surface-container-high"></div>
             <span className="text-[12px] leading-[16px] font-[600] font-label-sm text-on-surface-variant uppercase tracking-wider">
@@ -181,9 +222,12 @@ export default function StudentLoginPage() {
             <div className="flex-grow h-px bg-surface-container-high"></div>
           </div>
 
-          {/* Social Logins */}
           <div className="grid grid-cols-2 gap-4">
-            <button className="flex items-center justify-center gap-2 py-3.5 rounded-full border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors text-[14px] font-[500] font-label-md text-on-surface">
+            <button
+              type="button"
+              onClick={() => handleOAuth("google")}
+              className="flex items-center justify-center gap-2 py-3.5 rounded-full border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors text-[14px] font-[500] font-label-md text-on-surface"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
@@ -204,7 +248,11 @@ export default function StudentLoginPage() {
               </svg>
               Google
             </button>
-            <button className="flex items-center justify-center gap-2 py-3.5 rounded-full border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors text-[14px] font-[500] font-label-md text-on-surface">
+            <button
+              type="button"
+              onClick={() => handleOAuth("azure")}
+              className="flex items-center justify-center gap-2 py-3.5 rounded-full border border-surface-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors text-[14px] font-[500] font-label-md text-on-surface"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24">
                 <path fill="#F25022" d="M1 1h10.5v10.5H1z" />
                 <path fill="#7FBA00" d="M12.5 1H23v10.5H12.5z" />
@@ -215,14 +263,13 @@ export default function StudentLoginPage() {
             </button>
           </div>
 
-          {/* Sign Up Link */}
           <p className="mt-8 text-center text-[14px] leading-[20px] font-body-md text-on-surface-variant">
             Not yet registered?{" "}
             <a
               href="#"
               className="font-[600] font-label-md text-primary underline decoration-secondary-fixed decoration-2 underline-offset-2 hover:text-secondary transition-colors"
             >
-              Contact your T&P Cell
+              Contact your T&amp;P Cell
             </a>
           </p>
         </div>

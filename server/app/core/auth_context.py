@@ -6,8 +6,15 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.db import user_connection
-from app.core.exceptions import ForbiddenError, NotAMemberError, UnauthorizedError
+from app.core.exceptions import (
+    EmailDomainNotAllowedError,
+    EmailRoleMismatchError,
+    ForbiddenError,
+    NotAMemberError,
+    UnauthorizedError,
+)
 from app.core.security import RequestPrincipal, TokenVerifier
+from app.repositories.institution import load_email_policy
 from app.repositories.memberships import load_membership_context
 
 
@@ -41,6 +48,8 @@ class AuthContext:
                 "Authenticated user has no memberships at this institution"
             )
 
+        await self.enforce_email_policy(claims.get("email"), ctx["roles"])
+
         return RequestPrincipal(
             user_id=user_id,
             roles=ctx["roles"],
@@ -49,6 +58,32 @@ class AuthContext:
             company_id=ctx["company_id"],
             email=claims.get("email"),
         )
+
+    @staticmethod
+    async def enforce_email_policy(email: str | None, roles: set[str]) -> None:
+        """Only official institution emails may hold institutional roles.
+        Policy is tenant-configured (`institution_settings.settings.email_policy`);
+        unconfigured instances skip enforcement so bootstrap can proceed."""
+        policy = await load_email_policy()
+        if policy is None or not policy.require_official_email:
+            return
+
+        rule = policy.match(email)
+        if rule is None:
+            raise EmailDomainNotAllowedError(
+                "Sign-in requires an official institution email address"
+                if email
+                else "No verified email claim found on token",
+                details={
+                    "allowed_suffixes": [r.suffix for r in policy.domains],
+                },
+            )
+
+        if not roles.intersection(rule.expected_roles):
+            raise EmailRoleMismatchError(
+                f"'{rule.suffix}' accounts cannot hold the roles assigned to you",
+                details={"allowed_roles_for_domain": sorted(rule.expected_roles)},
+            )
 
     @staticmethod
     def require_any_role(principal: RequestPrincipal, *roles: str) -> None:

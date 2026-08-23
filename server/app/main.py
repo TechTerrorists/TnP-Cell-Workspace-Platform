@@ -2,11 +2,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.db import dispose_engines, init_engines
 from app.core.exceptions import register_exception_handlers
-from app.routers import auth, health
+from app.routers import auth, health, institution, setup
 
 
 @asynccontextmanager
@@ -24,9 +25,18 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.frontend_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     register_exception_handlers(app)
-    app.include_router(auth.router, prefix=settings.api_v1_prefix)
     app.include_router(health.router, prefix=settings.api_v1_prefix)
+    app.include_router(setup.router, prefix=settings.api_v1_prefix)
+    app.include_router(auth.router, prefix=settings.api_v1_prefix)
+    app.include_router(institution.router, prefix=settings.api_v1_prefix)
     return app
 
 

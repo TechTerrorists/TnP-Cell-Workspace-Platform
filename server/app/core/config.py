@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     database_url_user_pool: str
     database_url_service_pool: str
 
+    frontend_origin: str = "http://localhost:3000"
+
     default_season: str | None = None
 
     @property

@@ -40,6 +40,21 @@ class ForbiddenError(ApiError):
     code = "FORBIDDEN"
 
 
+class EmailDomainNotAllowedError(ApiError):
+    status_code = 403
+    code = "AUTH_EMAIL_DOMAIN_NOT_ALLOWED"
+
+
+class EmailRoleMismatchError(ApiError):
+    status_code = 403
+    code = "AUTH_EMAIL_ROLE_MISMATCH"
+
+
+class ConflictError(ApiError):
+    status_code = 409
+    code = "CONFLICT"
+
+
 def _error_payload(error: ApiError) -> dict:
     body: dict[str, Any] = {"code": error.code, "message": error.message}
     if error.details is not None:

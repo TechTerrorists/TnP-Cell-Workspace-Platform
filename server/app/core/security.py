@@ -47,37 +47,85 @@ class RequestPrincipal:
 
 
 class TokenVerifier:
+    """Lazily binds settings/JWKS — constructing this class never touches
+    config, so importing the package stays side-effect free."""
+
     def __init__(self, settings: Settings | None = None) -> None:
-        self._settings = settings or get_settings()
+        self._settings = settings
         self._jwk_client: PyJWKClient | None = None
-        if not self._settings.supabase_jwt_secret:
+
+    @property
+    def settings(self) -> Settings:
+        if self._settings is None:
+            self._settings = get_settings()
+        return self._settings
+
+    def _get_jwk_client(self) -> PyJWKClient:
+        if self._jwk_client is None:
             self._jwk_client = PyJWKClient(
-                self._settings.jwks_url, cache_keys=True, lifespan=3600
+                self.settings.jwks_url, cache_keys=True, lifespan=3600
             )
+        return self._jwk_client
+
+    def _verify_with_jwks(self, token: str) -> dict:
+        settings = self.settings
+        # JWKS fetches can transiently fail behind flaky proxies/VPNs;
+        # retry before giving up. Successful fetches are cached by
+        # PyJWKClient (lifespan=3600), so retries are rare.
+        last_exc: Exception | None = None
+        signing_key = None
+        for attempt in range(3):
+            try:
+                signing_key = self._get_jwk_client().get_signing_key_from_jwt(
+                    token
+                )
+                break
+            except jwt.exceptions.PyJWKClientConnectionError as exc:
+                last_exc = exc
+        if signing_key is None:
+            raise UnauthorizedError(
+                "Could not reach Supabase to verify token"
+            ) from last_exc
+        return jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=ASYMMETRIC_ALGORITHMS,
+            audience=settings.jwt_audience,
+            issuer=settings.jwt_issuer,
+            leeway=settings.jwt_leeway_seconds,
+        )
+
+    def _verify_with_shared_secret(self, token: str) -> dict:
+        settings = self.settings
+        return jwt.decode(
+            token,
+            settings.supabase_jwt_secret,
+            algorithms=["HS256"],
+            audience=settings.jwt_audience,
+            issuer=settings.jwt_issuer,
+            leeway=settings.jwt_leeway_seconds,
+            options={"require": ["exp", "sub"]},
+        )
 
     def verify(self, token: str) -> dict:
-        settings = self._settings
+        # Route on the token's actual alg: projects using the new signing
+        # keys mint ES256/RS256 tokens even when a legacy secret is set.
         try:
-            if self._jwk_client is not None:
-                signing_key = self._jwk_client.get_signing_key_from_jwt(token)
-                claims = jwt.decode(
-                    token,
-                    signing_key.key,
-                    algorithms=ASYMMETRIC_ALGORITHMS,
-                    audience=settings.jwt_audience,
-                    issuer=settings.jwt_issuer,
-                    leeway=settings.jwt_leeway_seconds,
-                )
+            alg = jwt.get_unverified_header(token).get("alg")
+        except jwt.PyJWTError as exc:
+            raise UnauthorizedError("Malformed token") from exc
+
+        try:
+            if alg == "HS256":
+                if not self.settings.supabase_jwt_secret:
+                    raise UnauthorizedError(
+                        "Token is HS256-signed but no legacy JWT secret is configured"
+                    )
+                claims = self._verify_with_shared_secret(token)
+            elif alg in ASYMMETRIC_ALGORITHMS:
+                claims = self._verify_with_jwks(token)
             else:
-                claims = jwt.decode(
-                    token,
-                    settings.supabase_jwt_secret,
-                    algorithms=["HS256"],
-                    audience=settings.jwt_audience,
-                    issuer=settings.jwt_issuer,
-                    leeway=settings.jwt_leeway_seconds,
-                    options={"require": ["exp", "sub"]},
-                )
+                raise UnauthorizedError(f"Unsupported token algorithm '{alg}'")
         except jwt.ExpiredSignatureError as exc:
             raise UnauthorizedError("Token has expired") from exc
         except jwt.InvalidAudienceError as exc:
@@ -95,12 +143,11 @@ class TokenVerifier:
         return claims
 
 
-_verifier_cache: dict[int, TokenVerifier] = {}
+_default_verifier: TokenVerifier | None = None
 
 
 def get_token_verifier() -> TokenVerifier:
-    settings = get_settings()
-    key = id(settings)
-    if key not in _verifier_cache:
-        _verifier_cache[key] = TokenVerifier(settings)
-    return _verifier_cache[key]
+    global _default_verifier
+    if _default_verifier is None:
+        _default_verifier = TokenVerifier()
+    return _default_verifier
