@@ -32,9 +32,9 @@ def require_roles(*roles: str):
     return Depends(dependency)
 
 
-RequireAdmin = require_roles(
-    "platform_admin", "tpc_super_admin"
-)
+RequireAdminRoles = require_roles("platform_admin", "tpc_super_admin")
+
+AdminPrincipal = Annotated[RequestPrincipal, RequireAdminRoles]
 
 
 async def get_current_student(principal: Principal) -> UUID:
