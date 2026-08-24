@@ -165,6 +165,41 @@ async def job_profile_for_publish(job_profile_id: UUID) -> dict | None:
         return dict(row) if row else None
 
 
+async def list_published_job_profiles_for_student(student_id: UUID) -> list[dict]:
+    """Published, snapshot-frozen job profiles for the student's season —
+    self-contained (season resolved via subselect) so it can run in
+    parallel with the student-side context fetch."""
+    async with service_connection() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    """
+                    select jp.id, jp.drive_id, jp.title, jp.ctc_amount,
+                           t.id as tier_id, t.code as tier_code, t.rank as tier_rank,
+                           t.label as tier_label, d.season,
+                           c.name as company_name, d.title as drive_title,
+                           jp.eligibility_policy_snapshot,
+                           jp.eligibility_policy_version
+                    from public.job_profiles jp
+                    join public.tiers t on t.id = jp.tier_id
+                    join public.drives d on d.id = jp.drive_id
+                    left join public.companies c on c.id = d.company_id
+                    where d.status = 'published'
+                      and jp.eligibility_policy_snapshot is not null
+                      and d.season = (
+                        select b.season from public.students s
+                        join public.batches b on b.id = s.batch_id
+                        where s.id = :student_id
+                      )
+                    order by jp.created_at desc
+                    """
+                ),
+                {"student_id": student_id},
+            )
+        ).mappings().all()
+        return [dict(r) for r in rows]
+
+
 async def list_published_job_profiles(season: str) -> list[dict]:
     async with service_connection() as conn:
         rows = (
@@ -172,7 +207,8 @@ async def list_published_job_profiles(season: str) -> list[dict]:
                 text(
                     """
                     select jp.id, jp.drive_id, jp.title, jp.ctc_amount,
-                           t.code as tier_code, t.label as tier_label,
+                           t.id as tier_id, t.code as tier_code, t.rank as tier_rank,
+                           t.label as tier_label, d.season,
                            c.name as company_name, d.title as drive_title,
                            jp.eligibility_policy_snapshot,
                            jp.eligibility_policy_version

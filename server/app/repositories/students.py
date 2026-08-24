@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
@@ -6,6 +9,7 @@ from sqlalchemy import text
 
 from app.core.db import service_connection
 from app.core.exceptions import ApiError
+from app.repositories.drives import list_published_job_profiles_for_student
 from app.engine.context import (
     ApplicationSnapshot,
     DebarmentSnapshot,
@@ -80,20 +84,16 @@ def _dec(value) -> Decimal | None:
     return Decimal(str(value)) if value is not None else None
 
 
-async def load_eval_context(student_id: UUID, job_profile_id: UUID) -> EvalContext:
-    """Single bulk context fetch per evalFunc.md §9 — O(1) round trips."""
+async def load_student_side(student_id: UUID, *, season: str | None = None) -> dict:
+    """Profile-independent half of EvalContext: student snapshot, offers,
+    debarments, applications, tier ranks — fetched ONCE regardless of how
+    many job profiles we evaluate against."""
     async with service_connection() as conn:
         srow = (
             await conn.execute(_STUDENT_SQL, {"student_id": student_id})
         ).mappings().first()
         if srow is None:
             raise ApiError("Student profile not found", code="STUDENT_NOT_FOUND", status_code=404)
-
-        jrow = (
-            await conn.execute(_JOB_PROFILE_SQL, {"job_profile_id": job_profile_id})
-        ).mappings().first()
-        if jrow is None:
-            raise ApiError("Job profile not found", code="JOB_PROFILE_NOT_FOUND", status_code=404)
 
         offer_rows = (
             await conn.execute(_OFFERS_SQL, {"student_id": student_id})
@@ -106,6 +106,65 @@ async def load_eval_context(student_id: UUID, job_profile_id: UUID) -> EvalConte
         ).mappings().all()
         tier_rows = (await conn.execute(_TIERS_SQL)).mappings().all()
 
+    return {
+        "season": season,
+        "srow": srow,
+        "offers": [
+            OfferSnapshot(
+                offer_id=r["id"],
+                tier_id=r["tier_id"],
+                tier_code=r["tier_code"],
+                tier_rank=r["tier_rank"],
+                ctc_amount=_dec(r["ctc_amount"]),
+                status=r["status"],
+                is_accepted=True,
+            )
+            for r in offer_rows
+        ],
+        "debarments": [
+            DebarmentSnapshot(
+                debarment_id=r["id"],
+                scope=r["scope"],
+                scope_ref_id=r["scope_ref_id"],
+                starts_at=r["starts_at"],
+                expires_at=r["expires_at"],
+            )
+            for r in deb_rows
+        ],
+        "applications": [
+            ApplicationSnapshot(
+                application_id=r["id"],
+                job_profile_id=r["job_profile_id"],
+                tier_code=r["tier_code"],
+                season=r["season"],
+                status=r["status"],
+                applied_at=r["applied_at"],
+                rejected_at=None,
+            )
+            for r in app_rows
+        ],
+        "tier_ranks": {r["code"]: r["rank"] for r in tier_rows},
+    }
+
+
+async def load_dashboard_data(student_id: UUID) -> tuple[dict, list[dict]]:
+    """Everything the eligibility dashboard needs, queried concurrently.
+
+    Over high-latency links the wall time is the slowest single query,
+    not the sum of six of them.
+    """
+    student_side_task = load_student_side(student_id)
+    profiles_task = list_published_job_profiles_for_student(student_id)
+    student_side, profiles = await asyncio.gather(
+        student_side_task, profiles_task
+    )
+    return student_side, profiles
+
+
+def build_eval_context(student_side: dict, jrow) -> EvalContext:
+    """Assemble the final EvalContext from cached student-side data plus a
+    single job-profile row (as returned by load_job_profile_row)."""
+    srow = student_side["srow"]
     student = StudentSnapshot(
         student_id=srow["id"],
         department_id=srow["department_id"],
@@ -119,7 +178,6 @@ async def load_eval_context(student_id: UUID, job_profile_id: UUID) -> EvalConte
         active_backlog_count=srow["active_backlog_count"],
         attendance_percent=_dec(srow["attendance_percent"]),
     )
-
     job_profile = JobProfileSnapshot(
         job_profile_id=jrow["id"],
         drive_id=jrow["drive_id"],
@@ -129,53 +187,56 @@ async def load_eval_context(student_id: UUID, job_profile_id: UUID) -> EvalConte
         ctc_amount=_dec(jrow["ctc_amount"]),
         season=jrow["season"],
     )
-
-    offers = [
-        OfferSnapshot(
-            offer_id=r["id"],
-            tier_id=r["tier_id"],
-            tier_code=r["tier_code"],
-            tier_rank=r["tier_rank"],
-            ctc_amount=_dec(r["ctc_amount"]),
-            status=r["status"],
-            is_accepted=True,
-        )
-        for r in offer_rows
-    ]
-
-    debarments = [
-        DebarmentSnapshot(
-            debarment_id=r["id"],
-            scope=r["scope"],
-            scope_ref_id=r["scope_ref_id"],
-            starts_at=r["starts_at"],
-            expires_at=r["expires_at"],
-        )
-        for r in deb_rows
-    ]
-
-    applications = [
-        ApplicationSnapshot(
-            application_id=r["id"],
-            job_profile_id=r["job_profile_id"],
-            tier_code=r["tier_code"],
-            season=r["season"],
-            status=r["status"],
-            applied_at=r["applied_at"],
-            rejected_at=None,
-        )
-        for r in app_rows
-    ]
-
     return EvalContext(
         student=student,
-        offers=offers,
-        debarments=debarments,
-        applications=applications,
+        offers=student_side["offers"],
+        debarments=student_side["debarments"],
+        applications=student_side["applications"],
         job_profile=job_profile,
         now=datetime.now(timezone.utc),
-        tier_ranks={r["code"]: r["rank"] for r in tier_rows},
+        tier_ranks=dict(student_side["tier_ranks"]),
     )
+
+
+async def load_job_profile_row(job_profile_id: UUID):
+    async with service_connection() as conn:
+        jrow = (
+            await conn.execute(_JOB_PROFILE_SQL, {"job_profile_id": job_profile_id})
+        ).mappings().first()
+    if jrow is None:
+        raise ApiError("Job profile not found", code="JOB_PROFILE_NOT_FOUND", status_code=404)
+    return jrow
+
+
+async def load_job_profile_rows(season: str) -> list[dict]:
+    """All published, snapshot-frozen job profiles for a season — one query."""
+    async with service_connection() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    """
+                    select jp.id, jp.drive_id, jp.ctc_amount,
+                           t.id as tier_id, t.code as tier_code, t.rank as tier_rank,
+                           d.season
+                    from public.job_profiles jp
+                    join public.tiers t on t.id = jp.tier_id
+                    join public.drives d on d.id = jp.drive_id
+                    where d.status = 'published'
+                      and d.season = :season
+                      and jp.eligibility_policy_snapshot is not null
+                    """
+                ),
+                {"season": season},
+            )
+        ).mappings().all()
+        return [dict(r) for r in rows]
+
+
+async def load_eval_context(student_id: UUID, job_profile_id: UUID) -> EvalContext:
+    """Single-student, single-profile context (apply-time gate path)."""
+    student_side = await load_student_side(student_id)
+    jrow = await load_job_profile_row(job_profile_id)
+    return build_eval_context(student_side, jrow)
 
 
 async def get_student_season(student_id: UUID) -> str | None:

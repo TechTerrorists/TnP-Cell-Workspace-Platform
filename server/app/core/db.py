@@ -17,17 +17,22 @@ _engines: dict[str, AsyncEngine] = {}
 
 def init_engines() -> None:
     settings = get_settings()
+    # Supabase session pooler caps clients per user (15 on free tier) and
+    # every --reload leaks old sessions until they expire, so keep these
+    # small: queued checkouts beat hard EMAXCONNSESSION rejections.
     _engines["user"] = create_async_engine(
         settings.database_url_user_pool,
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
+        pool_size=2,
+        max_overflow=2,
+        pool_recycle=300,
     )
     _engines["service"] = create_async_engine(
         settings.database_url_service_pool,
         pool_pre_ping=True,
-        pool_size=3,
-        max_overflow=5,
+        pool_size=1,
+        max_overflow=2,
+        pool_recycle=300,
     )
 
 

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { AccessDenied } from "@/components/access-denied";
 import { AuthProvider } from "@/components/auth-provider";
+import { EligibilityStoreProvider } from "@/components/eligibility-store";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPrincipal } from "@/lib/principal";
 
@@ -29,5 +30,9 @@ export default async function StudentLayout({
     redirect("/");
   }
 
-  return <AuthProvider principal={principal}>{children}</AuthProvider>;
+  return (
+    <AuthProvider principal={principal}>
+      <EligibilityStoreProvider>{children}</EligibilityStoreProvider>
+    </AuthProvider>
+  );
 }

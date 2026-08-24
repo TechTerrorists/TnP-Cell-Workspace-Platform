@@ -35,15 +35,15 @@ def _result_dict(result) -> dict:
 
 
 async def eligibility_dashboard(student_id: UUID) -> list[dict]:
-    season = await students_repo.get_student_season(student_id)
-    if season is None:
-        raise ApiError("Student profile not found", code="STUDENT_NOT_FOUND", status_code=404)
+    # O(1)-ish DB round trips regardless of drive count (evalFunc.md §9):
+    # student-side context and the bulk job-profile query run concurrently,
+    # then a pure in-process evaluation loop resolves each profile.
+    student_side, profiles = await students_repo.load_dashboard_data(student_id)
 
-    profiles = await drives_repo.list_published_job_profiles(season)
     out: list[dict] = []
     for profile in profiles:
         snapshot = _snapshot_from_json(profile["eligibility_policy_snapshot"])
-        ctx = await students_repo.load_eval_context(student_id, profile["id"])
+        ctx = students_repo.build_eval_context(student_side, profile)
         result = evaluate_single(snapshot, ctx, profile["eligibility_policy_version"] or "")
         out.append(
             {

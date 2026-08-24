@@ -2,7 +2,68 @@
 
 import Link from "next/link";
 
+import { useAuth } from "@/components/auth-provider";
+import { useEligibilityStore } from "@/components/eligibility-store";
+
+function formatCtc(amount: number | null): string {
+  if (amount == null) return "—";
+  return `₹${(amount / 100000).toFixed(1)} LPA`;
+}
+
+const tierChip: Record<string, { bg: string; text: string }> = {
+  super_dream: { bg: "bg-yellow-500/10", text: "text-yellow-600" },
+  dream: { bg: "bg-purple-500/10", text: "text-purple-600" },
+  core: { bg: "bg-green-500/10", text: "text-green-600" },
+  mass: { bg: "bg-blue-500/10", text: "text-blue-600" },
+};
+
 export default function StudentDashboardPage() {
+  const { principal } = useAuth();
+  const { drives, applications, loading } = useEligibilityStore();
+
+  const firstName =
+    principal.email
+      ?.split("@")[0]
+      .split(/[._-]+/)[0]
+      .replace(/^./, (c) => c.toUpperCase()) ?? "there";
+
+  const eligibleCount = drives.filter(
+    (d) => d.eligibility.result === "eligible"
+  ).length;
+  const appliedCount = applications.length;
+  const offersCount = applications.filter((a) => a.status === "offered").length;
+
+  const topDrives = [...drives]
+    .sort((a, b) => {
+      const aOk = a.eligibility.result === "eligible" ? 0 : 1;
+      const bOk = b.eligibility.result === "eligible" ? 0 : 1;
+      return aOk - bOk;
+    })
+    .slice(0, 3);
+
+  const activity = applications.slice(0, 4).map((a) => ({
+    icon:
+      a.status === "applied"
+        ? "how_to_reg"
+        : a.status === "offered"
+          ? "card_giftcard"
+          : a.status === "rejected"
+            ? "cancel"
+            : "fact_check",
+    color:
+      a.status === "offered"
+        ? "text-purple-600 bg-purple-50"
+        : a.status === "rejected"
+          ? "text-red-600 bg-red-50"
+          : "text-blue-600 bg-blue-50",
+    title: `Application at ${a.company_name ?? "company"}`,
+    detail: `${a.job_profile_title} · ${a.status}`,
+    time: new Date(a.applied_at).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+    }),
+  }));
+
   return (
     <div className="flex flex-col flex-grow gap-6">
       {/* Welcome Banner */}
@@ -11,34 +72,44 @@ export default function StudentDashboardPage() {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <p className="text-[12px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider opacity-70 mb-1">
-              Placement Season AY 2025-26
+              Placement Season 2026-27
             </p>
             <h1 className="text-[32px] leading-[40px] tracking-[-0.01em] font-[600] font-headline-lg mb-2">
-              Hey, Priya! 👋
+              Hey, {firstName}! 👋
             </h1>
             <p className="text-[14px] leading-[20px] font-body-md opacity-80 max-w-lg">
-              You have <strong>2 drives</strong> closing this week and{" "}
-              <strong>1 offer</strong> awaiting your response.
+              You&apos;re eligible for <strong>{eligibleCount}</strong> open{" "}
+              {eligibleCount === 1 ? "drive" : "drives"} and have{" "}
+              <strong>{appliedCount}</strong> active{" "}
+              {appliedCount === 1 ? "application" : "applications"} this season.
             </p>
           </div>
-          {/* Profile Completion */}
           <div className="bg-surface-container-lowest/90 backdrop-blur-sm rounded-3xl p-5 min-w-[260px] text-on-surface">
             <div className="flex justify-between items-center mb-2">
               <span className="text-[12px] leading-[16px] font-[600] font-label-sm text-on-surface-variant uppercase tracking-wider">
-                Profile Completion
+                Eligible Right Now
               </span>
               <span className="text-[14px] font-bold font-headline-lg text-primary">
-                72%
+                {loading ? "—" : `${eligibleCount}/${drives.length}`}
               </span>
             </div>
             <div className="h-2 w-full bg-surface-container-highest rounded-full overflow-hidden mb-3">
-              <div className="bg-secondary-fixed h-full w-[72%] rounded-full"></div>
+              <div
+                className="bg-secondary-fixed h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${
+                    drives.length === 0
+                      ? 0
+                      : (eligibleCount / drives.length) * 100
+                  }%`,
+                }}
+              ></div>
             </div>
-            <p className="text-[12px] leading-[16px] font-[500] font-label-md text-error flex items-center gap-1">
+            <p className="text-[12px] leading-[16px] font-[500] font-label-md text-on-surface-variant flex items-center gap-1">
               <span className="material-symbols-outlined text-[14px]">
-                warning
+                verified
               </span>
-              Resume not uploaded
+              Verified live by the policy engine
             </p>
           </div>
         </div>
@@ -49,7 +120,7 @@ export default function StudentDashboardPage() {
         {[
           {
             label: "Applied Drives",
-            value: "05",
+            value: String(appliedCount).padStart(2, "0"),
             sub: "This season",
             icon: "work",
             iconBg: "bg-blue-50",
@@ -57,19 +128,19 @@ export default function StudentDashboardPage() {
           },
           {
             label: "Active Offers",
-            value: "01",
-            sub: "TCS Digital · ₹7.5 LPA",
+            value: String(offersCount).padStart(2, "0"),
+            sub: offersCount > 0 ? "Response pending" : "None yet",
             icon: "card_giftcard",
             iconBg: "bg-purple-50",
             iconText: "text-purple-600",
           },
           {
-            label: "Pending Actions",
-            value: "02",
-            sub: "Offer response + resume upload",
-            icon: "priority_high",
-            iconBg: "bg-orange-50",
-            iconText: "text-orange-600",
+            label: "Open & Eligible",
+            value: String(eligibleCount).padStart(2, "0"),
+            sub: "Ready to apply now",
+            icon: "task_alt",
+            iconBg: "bg-green-50",
+            iconText: "text-green-600",
           },
         ].map((kpi) => (
           <div
@@ -89,7 +160,7 @@ export default function StudentDashboardPage() {
               </div>
             </div>
             <p className="text-[48px] leading-[56px] tracking-[-0.02em] font-[300] font-display-kpi text-primary">
-              {kpi.value}
+              {loading ? "—" : kpi.value}
             </p>
             <p className="text-[12px] leading-[16px] font-[600] font-label-sm text-on-surface-variant mt-2">
               {kpi.sub}
@@ -100,12 +171,13 @@ export default function StudentDashboardPage() {
 
       {/* Main Grid */}
       <div className="grid grid-cols-12 gap-6 flex-grow">
-        {/* Left: Upcoming Drives */}
+        {/* Left Column */}
         <div className="col-span-12 lg:col-span-8 flex flex-col gap-6">
+          {/* Upcoming Drives */}
           <div className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20 flex-grow">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold">
-                Upcoming Drives
+                Open Drives
               </h3>
               <Link
                 href="/student/drives"
@@ -115,287 +187,201 @@ export default function StudentDashboardPage() {
               </Link>
             </div>
             <div className="space-y-4">
-              {[
-                {
-                  initial: "G",
-                  bg: "bg-blue-50",
-                  text: "text-blue-600",
-                  company: "Google",
-                  role: "Software Engineer",
-                  ctc: "₹45 LPA",
-                  tier: "Super Dream",
-                  tierBg: "bg-yellow-500/10",
-                  tierText: "text-yellow-600",
-                  date: "Aug 28, 2026",
-                  eligible: true,
-                },
-                {
-                  initial: "N",
-                  bg: "bg-green-50",
-                  text: "text-green-600",
-                  company: "NVIDIA",
-                  role: "GPU Architect Intern → FTE",
-                  ctc: "₹32 LPA",
-                  tier: "Dream",
-                  tierBg: "bg-purple-500/10",
-                  tierText: "text-purple-600",
-                  date: "Sep 02, 2026",
-                  eligible: true,
-                },
-                {
-                  initial: "I",
-                  bg: "bg-indigo-50",
-                  text: "text-indigo-600",
-                  company: "Infosys",
-                  role: "Systems Engineer",
-                  ctc: "₹4.5 LPA",
-                  tier: "Mass",
-                  tierBg: "bg-blue-500/10",
-                  tierText: "text-blue-600",
-                  date: "Aug 24, 2026",
-                  eligible: false,
-                  reason: "CGPA below 7.0 threshold",
-                },
-              ].map((drive) => (
-                <div
-                  key={drive.company}
-                  className={`flex items-center gap-4 p-4 rounded-2xl border transition-colors ${
-                    drive.eligible
-                      ? "border-outline-variant/20 hover:border-secondary-fixed bg-surface-container-lowest"
-                      : "border-transparent bg-surface-container-low opacity-70"
-                  }`}
-                >
+              {topDrives.map((drive) => {
+                const isEligible = drive.eligibility.result === "eligible";
+                const chip = tierChip[drive.tier_code] ?? {
+                  bg: "bg-surface-container-high",
+                  text: "text-on-surface-variant",
+                };
+                const applied = applications.some(
+                  (a) => a.job_profile_id === drive.job_profile_id
+                );
+                return (
                   <div
-                    className={`w-12 h-12 rounded-full ${drive.bg} ${drive.text} flex items-center justify-center font-black text-lg shrink-0`}
+                    key={drive.job_profile_id}
+                    className={`flex items-center gap-4 p-4 rounded-2xl border transition-colors ${
+                      isEligible
+                        ? "border-outline-variant/20 hover:border-secondary-fixed bg-surface-container-lowest"
+                        : "border-transparent bg-surface-container-low opacity-70"
+                    }`}
                   >
-                    {drive.initial}
-                  </div>
-                  <div className="flex-grow min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-[14px] leading-[20px] font-[500] font-label-md text-primary">
-                        {drive.company}
-                      </h4>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${drive.tierBg} ${drive.tierText}`}
-                      >
-                        {drive.tier}
-                      </span>
+                    <div className="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-black text-lg shrink-0">
+                      {(drive.company_name ?? "?").charAt(0).toUpperCase()}
                     </div>
-                    <p className="text-[12px] leading-[16px] font-body-md text-on-surface-variant truncate">
-                      {drive.role} · {drive.ctc}
-                    </p>
-                    {!drive.eligible && (
-                      <p className="text-[11px] text-error mt-0.5 flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[12px]">
-                          block
+                    <div className="flex-grow min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-[14px] leading-[20px] font-[500] font-label-md text-primary">
+                          {drive.company_name ?? drive.title}
+                        </h4>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${chip.bg} ${chip.text}`}
+                        >
+                          {drive.tier_label}
                         </span>
-                        Not Eligible: {drive.reason}
+                      </div>
+                      <p className="text-[12px] leading-[16px] font-body-md text-on-surface-variant truncate">
+                        {drive.title} · {formatCtc(drive.ctc_amount)}
                       </p>
+                      {!isEligible && (
+                        <p className="text-[11px] text-error mt-0.5 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[12px]">
+                            block
+                          </span>
+                          Not Eligible:{" "}
+                          {drive.eligibility.reasons[0]?.human_readable ??
+                            "Requirements not met"}
+                        </p>
+                      )}
+                    </div>
+                    {isEligible ? (
+                      applied ? (
+                        <span className="shrink-0 inline-flex items-center gap-1 px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant text-[12px] font-[600] font-label-sm cursor-default">
+                          <span className="material-symbols-outlined text-base">
+                            task_alt
+                          </span>
+                          Applied
+                        </span>
+                      ) : (
+                        <Link
+                          href="/student/drives"
+                          className="shrink-0 bg-primary text-on-primary px-4 py-2 rounded-full text-[12px] leading-[16px] font-[600] font-label-sm hover:opacity-90 active:scale-95 transition-all pill-squeeze"
+                        >
+                          Apply
+                        </Link>
+                      )
+                    ) : (
+                      <span className="shrink-0 w-8 h-8 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
+                        <span className="material-symbols-outlined text-lg">
+                          close
+                        </span>
+                      </span>
                     )}
                   </div>
-                  <div className="text-right shrink-0 hidden sm:block">
-                    <p className="text-[11px] text-on-surface-variant flex items-center gap-1 justify-end">
-                      <span className="material-symbols-outlined text-[14px]">
-                        calendar_month
-                      </span>
-                      {drive.date}
-                    </p>
-                  </div>
-                  {drive.eligible ? (
-                    <button className="shrink-0 bg-primary text-on-primary px-4 py-2 rounded-full text-[12px] leading-[16px] font-[600] font-label-sm hover:opacity-90 active:scale-95 transition-all pill-squeeze">
-                      Register
-                    </button>
-                  ) : (
-                    <span className="shrink-0 w-8 h-8 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
-                      <span className="material-symbols-outlined text-lg">
-                        close
-                      </span>
-                    </span>
-                  )}
-                </div>
-              ))}
+                );
+              })}
+              {!loading && topDrives.length === 0 && (
+                <p className="text-[13px] text-on-surface-variant py-6 text-center">
+                  No open published drives yet — check back soon.
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Recent Activity Timeline */}
+          {/* Recent Activity */}
           <div className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20">
             <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold mb-6">
               Recent Activity
             </h3>
-            <div className="space-y-0">
-              {[
-                {
-                  icon: "card_giftcard",
-                  color: "text-purple-600 bg-purple-50",
-                  title: "Offer received from TCS Digital",
-                  detail: "Core · ₹7.5 LPA — response due in 48 hours",
-                  time: "2h ago",
-                },
-                {
-                  icon: "fact_check",
-                  color: "text-green-600 bg-green-50",
-                  title: "Eligibility verified for NVIDIA Drive",
-                  detail: "You meet all 3 criteria (CGPA ≥ 7.5, 0 backlogs)",
-                  time: "Yesterday",
-                },
-                {
-                  icon: "how_to_reg",
-                  color: "text-blue-600 bg-blue-50",
-                  title: "Registered for Google Drive",
-                  detail: "Software Engineer · Super Dream tier",
-                  time: "2 days ago",
-                },
-                {
-                  icon: "description",
-                  color: "text-orange-600 bg-orange-50",
-                  title: "Resume review feedback available",
-                  detail: "T&P Cell suggested 2 improvements",
-                  time: "5 days ago",
-                },
-              ].map((activity, idx) => (
-                <div key={idx} className="flex gap-4">
-                  {/* Timeline rail */}
-                  <div className="flex flex-col items-center">
-                    <div
-                      className={`w-9 h-9 rounded-full ${activity.color} flex items-center justify-center shrink-0`}
-                    >
-                      <span className="material-symbols-outlined text-[18px]">
-                        {activity.icon}
-                      </span>
+            {activity.length === 0 ? (
+              <p className="text-[13px] text-on-surface-variant py-4 text-center">
+                Your application history will appear here.
+              </p>
+            ) : (
+              <div className="space-y-0">
+                {activity.map((activityItem, idx) => (
+                  <div key={idx} className="flex gap-4">
+                    <div className="flex flex-col items-center">
+                      <div
+                        className={`w-9 h-9 rounded-full ${activityItem.color} flex items-center justify-center shrink-0`}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">
+                          {activityItem.icon}
+                        </span>
+                      </div>
+                      {idx < activity.length - 1 ? (
+                        <div className="w-px flex-grow bg-surface-container-high my-1"></div>
+                      ) : null}
                     </div>
-                    {idx < 3 ? (
-                      <div className="w-px flex-grow bg-surface-container-high my-1"></div>
-                    ) : null}
-                  </div>
-                  <div className={`${idx !== 3 ? "pb-6" : ""} flex-grow`}>
-                    <div className="flex justify-between items-start gap-2">
-                      <p className="text-[14px] leading-[20px] font-[500] font-label-md text-primary">
-                        {activity.title}
+                    <div className={`${idx !== activity.length - 1 ? "pb-6" : ""} flex-grow`}>
+                      <div className="flex justify-between items-start gap-2">
+                        <p className="text-[14px] leading-[20px] font-[500] font-label-md text-primary">
+                          {activityItem.title}
+                        </p>
+                        <span className="text-[11px] text-on-surface-variant whitespace-nowrap shrink-0">
+                          {activityItem.time}
+                        </span>
+                      </div>
+                      <p className="text-[12px] leading-[16px] font-body-md text-on-surface-variant mt-0.5">
+                        {activityItem.detail}
                       </p>
-                      <span className="text-[11px] text-on-surface-variant whitespace-nowrap shrink-0">
-                        {activity.time}
-                      </span>
                     </div>
-                    <p className="text-[12px] leading-[16px] font-body-md text-on-surface-variant mt-0.5">
-                      {activity.detail}
-                    </p>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Right Column */}
         <div className="col-span-12 lg:col-span-4 flex flex-col gap-6">
-          {/* Your Offer Card */}
+          {/* Season Snapshot */}
           <div className="bg-tertiary text-on-tertiary rounded-[28px] p-6 card-shadow shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 right-0 w-40 h-40 bg-secondary-fixed rounded-full blur-[80px] opacity-15 pointer-events-none"></div>
             <div className="relative z-10">
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="text-[16px] leading-[24px] font-body-md font-semibold">
-                  Your Offer
-                </h3>
-                <span className="px-2.5 py-1 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-semibold">
-                  Core
-                </span>
+              <h3 className="text-[16px] leading-[24px] font-body-md font-semibold mb-4">
+                Season Snapshot
+              </h3>
+              <div className="space-y-3">
+                {[
+                  {
+                    label: "Drives open",
+                    value: loading ? "—" : String(drives.length),
+                  },
+                  {
+                    label: "You're eligible for",
+                    value: loading ? "—" : String(eligibleCount),
+                  },
+                  {
+                    label: "Applications submitted",
+                    value: loading ? "—" : String(appliedCount),
+                  },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex justify-between items-center bg-primary-container/60 rounded-2xl px-4 py-3"
+                  >
+                    <span className="text-[12px] font-label-md text-on-primary-fixed-variant">
+                      {row.label}
+                    </span>
+                    <span className="text-[18px] font-headline-lg font-bold text-secondary-fixed">
+                      {row.value}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-center gap-3 mb-5">
-                <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center font-black text-lg">
-                  T
-                </div>
-                <div>
-                  <p className="text-[16px] leading-[24px] font-headline-lg font-bold">
-                    TCS Digital
-                  </p>
-                  <p className="text-[12px] text-on-primary-fixed-variant">
-                    Software Developer · Full Time
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-end justify-between bg-primary-container/60 rounded-2xl p-4 mb-4">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-on-primary-fixed-variant">
-                    CTC
-                  </p>
-                  <p className="text-[32px] leading-[40px] font-[600] font-headline-lg text-secondary-fixed">
-                    ₹7.5L
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 text-[12px] text-on-primary-fixed-variant">
-                  <span className="material-symbols-outlined text-base text-error">
-                    schedule
-                  </span>
-                  Expires in 48h
-                </div>
-              </div>
-              <button className="w-full bg-secondary-fixed text-on-secondary-fixed py-3 rounded-full font-label-md text-[14px] font-[600] hover:bg-secondary-fixed-dim active:scale-[0.98] transition-all pill-squeeze">
-                Respond to Offer
-              </button>
+              <Link
+                href="/student/drives"
+                className="block text-center w-full mt-4 bg-secondary-fixed text-on-secondary-fixed py-3 rounded-full font-label-md text-[14px] font-[600] hover:bg-secondary-fixed-dim active:scale-[0.98] transition-all pill-squeeze"
+              >
+                Browse Drives
+              </Link>
             </div>
           </div>
 
-          {/* Interview Schedule */}
+          {/* How Eligibility Works */}
           <div className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20 flex-grow">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold">
-                Interview Schedule
+                Your Eligibility, Explained
               </h3>
-              <span className="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-primary">
-                more_vert
-              </span>
             </div>
-            <div className="space-y-4">
+            <ul className="space-y-3">
               {[
-                {
-                  initial: "G",
-                  bg: "bg-blue-100",
-                  text: "text-blue-800",
-                  company: "Google — Technical Round 1",
-                  mode: "On Campus · CSE Lab 2",
-                  time: "Aug 27 · 10:00 AM",
-                  urgent: true,
-                },
-                {
-                  initial: "N",
-                  bg: "bg-green-100",
-                  text: "text-green-800",
-                  company: "NVIDIA — Pre-Placement Talk",
-                  mode: "Main Auditorium",
-                  time: "Aug 30 · 2:00 PM",
-                  urgent: false,
-                },
-              ].map((item) => (
-                <div
-                  key={item.company}
-                  className="flex items-center gap-3 p-3 rounded-2xl hover:bg-surface-container-low transition-colors cursor-pointer border border-transparent hover:border-outline-variant/20"
+                "Every verdict comes from your T&P Cell's official rules — not manual checks.",
+                "Blocked? You always see exactly which rule and why.",
+                "Decisions are frozen per drive, so they can't change after you apply.",
+              ].map((line) => (
+                <li
+                  key={line}
+                  className="flex items-start gap-2 text-[13px] leading-[20px] font-body-md text-on-surface-variant"
                 >
-                  <div
-                    className={`w-10 h-10 rounded-full ${item.bg} ${item.text} flex items-center justify-center font-bold text-sm shrink-0`}
-                  >
-                    {item.initial}
-                  </div>
-                  <div className="flex-grow min-w-0">
-                    <p className="text-[13px] font-[500] font-label-md text-primary truncate">
-                      {item.company}
-                    </p>
-                    <p className="text-[11px] text-on-surface-variant truncate">
-                      {item.mode}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {item.urgent && (
-                      <span className="block px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-[9px] font-semibold mb-1">
-                        SOON
-                      </span>
-                    )}
-                    <p className="text-[11px] text-on-surface-variant">
-                      {item.time}
-                    </p>
-                  </div>
-                </div>
+                  <span className="material-symbols-outlined text-base text-secondary mt-0.5">
+                    check_circle
+                  </span>
+                  {line}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </div>
       </div>
