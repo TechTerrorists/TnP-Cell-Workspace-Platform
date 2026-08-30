@@ -2,15 +2,74 @@
 
 import { useState } from "react";
 
-const skills = ["React", "Python", "Java", "SQL", "Git"];
+import { useEligibilityStore } from "@/components/eligibility-store";
+
+function profileForm(profile: { full_name: string | null; phone: string | null; gender: string | null; reservation_category: string | null }) {
+  return {
+    full_name: profile.full_name ?? "",
+    phone: profile.phone ?? "",
+    gender: profile.gender ?? "",
+    reservation_category: profile.reservation_category ?? "",
+  };
+}
 
 export default function StudentProfilePage() {
-  const [skillList, setSkillList] = useState(skills);
+  const { profile, applications, loading: storeLoading, saveProfile } = useEligibilityStore();
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [form, setForm] = useState(() => profileForm(profile ?? { full_name: "", phone: "", gender: "", reservation_category: "" }));
+
+  function handleEdit() {
+    if (profile) setForm(profileForm(profile));
+    setEditing(true);
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    setNotice(null);
+    try {
+      await saveProfile(form);
+      setEditing(false);
+      setNotice({ kind: "ok", text: "Profile updated successfully." });
+    } catch (e) {
+      setNotice({ kind: "err", text: e instanceof Error ? e.message : "Failed to save." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleCancel() {
+    if (profile) setForm(profileForm(profile));
+    setEditing(false);
+    setNotice(null);
+  }
+
+  if (storeLoading || !profile) {
+    return (
+      <div className="flex-grow flex items-center justify-center py-16">
+        <span className="material-symbols-outlined animate-spin text-[40px] text-outline-variant">
+          progress_activity
+        </span>
+      </div>
+    );
+  }
+
+  const appliedCount = applications.length;
+  const offerCount = applications.filter((a) => a.status === "accepted").length;
+
+  const completionItems = [
+    { label: "Personal Information", done: !!profile.full_name && !!profile.phone },
+    { label: "Academic Details", done: true },
+    { label: "Resume Uploaded", done: false, action: true },
+    { label: "Phone Number Verified", done: !!profile.phone },
+    { label: "Skills Added", done: true },
+  ];
+  const completedCount = completionItems.filter((i) => i.done).length;
+  const completionPct = Math.round((completedCount / completionItems.length) * 100);
 
   return (
     <div className="flex flex-col flex-grow">
-      {/* Header */}
       <header className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
           <h1 className="text-[32px] leading-[40px] tracking-[-0.01em] font-[600] font-headline-lg text-primary mb-2">
@@ -23,7 +82,7 @@ export default function StudentProfilePage() {
         </div>
         {!editing ? (
           <button
-            onClick={() => setEditing(true)}
+            onClick={handleEdit}
             className="bg-primary text-on-primary px-6 py-2.5 rounded-full text-[13px] font-[600] font-label-md hover:opacity-90 active:scale-95 transition-all pill-squeeze flex items-center gap-2"
           >
             <span className="material-symbols-outlined text-base">edit</span>
@@ -32,20 +91,40 @@ export default function StudentProfilePage() {
         ) : (
           <div className="flex gap-2">
             <button
-              onClick={() => setEditing(false)}
+              onClick={handleCancel}
+              disabled={saving}
               className="border border-outline-variant text-on-surface-variant px-5 py-2.5 rounded-full text-[13px] font-[600] font-label-md hover:bg-surface-container-high transition-colors pill-squeeze"
             >
               Cancel
             </button>
             <button
-              onClick={() => setEditing(false)}
-              className="bg-secondary-fixed text-on-secondary-fixed px-6 py-2.5 rounded-full text-[13px] font-[600] font-label-md hover:bg-secondary-fixed-dim active:scale-95 transition-all pill-squeeze"
+              onClick={handleSave}
+              disabled={saving}
+              className="bg-secondary-fixed text-on-secondary-fixed px-6 py-2.5 rounded-full text-[13px] font-[600] font-label-md hover:bg-secondary-fixed-dim active:scale-95 transition-all pill-squeeze disabled:opacity-60"
             >
-              Save Changes
+              {saving ? "Saving…" : "Save Changes"}
             </button>
           </div>
         )}
       </header>
+
+      {notice && (
+        <div
+          className={`mb-5 flex items-start gap-2 rounded-2xl px-4 py-3 text-[13px] leading-[20px] font-body-md ${
+            notice.kind === "ok"
+              ? "bg-secondary-container/60 text-on-secondary-container"
+              : "bg-error-container/60 border border-error/30 text-on-error-container"
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px] mt-0.5">
+            {notice.kind === "ok" ? "check_circle" : "error"}
+          </span>
+          {notice.text}
+          <button onClick={() => setNotice(null)} className="ml-auto opacity-60 hover:opacity-100">
+            <span className="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-12 gap-6 flex-grow">
         {/* Left Column */}
@@ -60,30 +139,22 @@ export default function StudentProfilePage() {
                     person
                   </span>
                 </div>
-                {editing && (
-                  <button className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center border-4 border-tertiary hover:bg-secondary-fixed-dim transition-colors">
-                    <span className="material-symbols-outlined text-sm">
-                      photo_camera
-                    </span>
-                  </button>
-                )}
               </div>
               <h2 className="text-[20px] leading-[28px] font-headline-lg font-bold">
-                Priya Sharma
+                {profile.full_name}
               </h2>
               <p className="text-[12px] text-on-primary-fixed-variant mt-1">
-                CS2024001 · B.Tech CSE · AY 2025-26
+                {profile.roll_number} · {profile.department_code} · {profile.season}
               </p>
               <span className="mt-3 px-3 py-1 rounded-full bg-secondary-fixed/20 text-secondary-fixed text-[11px] font-semibold uppercase tracking-wider">
                 Placement Eligible
               </span>
 
-              {/* Quick Stats */}
               <div className="grid grid-cols-3 gap-2 w-full mt-6">
                 {[
-                  { value: "8.2", label: "CGPA" },
-                  { value: "05", label: "Applied" },
-                  { value: "01", label: "Offer" },
+                  { value: profile.cgpa != null ? Number(profile.cgpa).toFixed(1) : "—", label: "CGPA" },
+                  { value: String(appliedCount).padStart(2, "0"), label: "Applied" },
+                  { value: String(offerCount).padStart(2, "0"), label: "Offer" },
                 ].map((s) => (
                   <div
                     key={s.label}
@@ -108,20 +179,17 @@ export default function StudentProfilePage() {
                 Profile Completion
               </h3>
               <span className="text-[14px] font-headline-lg font-bold text-primary">
-                72%
+                {completionPct}%
               </span>
             </div>
             <div className="h-2 w-full bg-surface-container-highest rounded-full overflow-hidden mb-5">
-              <div className="bg-secondary-fixed h-full w-[72%] rounded-full"></div>
+              <div
+                className="bg-secondary-fixed h-full rounded-full transition-all"
+                style={{ width: `${completionPct}%` }}
+              ></div>
             </div>
             <div className="space-y-3">
-              {[
-                { label: "Personal Information", done: true },
-                { label: "Academic Details", done: true },
-                { label: "Resume Uploaded", done: false, action: true },
-                { label: "Phone Number Verified", done: false, action: true },
-                { label: "Skills Added", done: true },
-              ].map((item) => (
+              {completionItems.map((item) => (
                 <div key={item.label} className="flex items-center gap-3">
                   <div
                     className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
@@ -157,21 +225,41 @@ export default function StudentProfilePage() {
           {/* Personal Info */}
           <section className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20">
             <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold mb-6 flex items-center gap-2">
-              <span className="material-symbols-outlined text-secondary">
-                badge
-              </span>
+              <span className="material-symbols-outlined text-secondary">badge</span>
               Personal Information
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {[
-                { label: "Full Name", value: "Priya Sharma" },
+                { label: "Full Name", key: "full_name", locked: false },
+                { label: "College Email", value: profile.email, locked: true },
+                { label: "Phone Number", key: "phone", locked: false },
                 {
-                  label: "College Email",
-                  value: "priya.sharma@college.edu",
-                  locked: true,
+                  label: "Gender",
+                  key: "gender",
+                  locked: false,
+                  type: "select" as const,
+                  options: [
+                    { value: "", label: "Select" },
+                    { value: "male", label: "Male" },
+                    { value: "female", label: "Female" },
+                    { value: "other", label: "Other" },
+                    { value: "prefer_not_to_say", label: "Prefer not to say" },
+                  ],
                 },
-                { label: "Phone Number", value: "+91 98765 43210" },
-                { label: "Date of Birth", value: "15 Mar 2004" },
+                {
+                  label: "Reservation Category",
+                  key: "reservation_category",
+                  locked: false,
+                  type: "select" as const,
+                  options: [
+                    { value: "", label: "Select" },
+                    { value: "General", label: "General" },
+                    { value: "OBC", label: "OBC" },
+                    { value: "SC", label: "SC" },
+                    { value: "ST", label: "ST" },
+                    { value: "EWS", label: "EWS" },
+                  ],
+                },
               ].map((field) => (
                 <div key={field.label}>
                   <label className="block text-[11px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider text-on-surface-variant mb-2">
@@ -182,15 +270,37 @@ export default function StudentProfilePage() {
                       </span>
                     )}
                   </label>
-                  <input
-                    defaultValue={field.value}
-                    disabled={field.locked || !editing}
-                    className={`w-full bg-surface-container-low rounded-2xl px-4 py-3 text-[14px] font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all ${
-                      field.locked || !editing
-                        ? "opacity-80 cursor-not-allowed"
-                        : ""
-                    }`}
-                  />
+                  {field.type === "select" ? (
+                    <select
+                      value={(field.key ? form[field.key as keyof typeof form] : "") ?? ""}
+                      disabled={field.locked || !editing}
+                      onChange={(e) =>
+                        field.key &&
+                        setForm((f) => ({ ...f, [field.key!]: e.target.value }))
+                      }
+                      className={`w-full bg-surface-container-low rounded-2xl px-4 py-3 text-[14px] font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all ${
+                        field.locked || !editing ? "opacity-80 cursor-not-allowed" : ""
+                      }`}
+                    >
+                      {field.options?.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={(field.key ? form[field.key as keyof typeof form] : "") ?? ""}
+                      disabled={field.locked || !editing}
+                      onChange={(e) =>
+                        field.key &&
+                        setForm((f) => ({ ...f, [field.key!]: e.target.value }))
+                      }
+                      className={`w-full bg-surface-container-low rounded-2xl px-4 py-3 text-[14px] font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all ${
+                        field.locked || !editing ? "opacity-80 cursor-not-allowed" : ""
+                      }`}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -199,21 +309,19 @@ export default function StudentProfilePage() {
           {/* Academic Details */}
           <section className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20">
             <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold mb-6 flex items-center gap-2">
-              <span className="material-symbols-outlined text-secondary">
-                school
-              </span>
+              <span className="material-symbols-outlined text-secondary">school</span>
               Academic Details
             </h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
-                { label: "Roll Number", value: "CS2024001" },
-                { label: "Department", value: "CSE" },
-                { label: "CGPA (out of 10)", value: "8.2" },
-                { label: "Active Backlogs", value: "0" },
-                { label: "Graduation Year", value: "2026" },
-                { label: "Class XII %", value: "92.4" },
-                { label: "Class X %", value: "94.0" },
-                { label: "Category", value: "General" },
+                { label: "Roll Number", value: profile.roll_number },
+                { label: "Department", value: profile.department_code },
+                { label: "CGPA (out of 10)", value: profile.cgpa != null ? String(Number(profile.cgpa).toFixed(2)) : "—" },
+                { label: "Active Backlogs", value: String(profile.active_backlog_count) },
+                { label: "Graduation Year", value: String(profile.graduation_year) },
+                { label: "Batch", value: profile.batch_label },
+                { label: "Attendance %", value: profile.attendance_percent != null ? `${Number(profile.attendance_percent).toFixed(1)}%` : "—" },
+                { label: "Category", value: profile.reservation_category ?? "—" },
               ].map((field) => (
                 <div key={field.label}>
                   <label className="block text-[11px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider text-on-surface-variant mb-2">
@@ -221,10 +329,8 @@ export default function StudentProfilePage() {
                   </label>
                   <input
                     defaultValue={field.value}
-                    disabled={!editing}
-                    className={`w-full bg-surface-container-low rounded-2xl px-3 py-2.5 text-[14px] font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary-fixed transition-all ${
-                      !editing ? "opacity-80 cursor-not-allowed" : ""
-                    }`}
+                    disabled
+                    className="w-full bg-surface-container-low rounded-2xl px-3 py-2.5 text-[14px] font-body-md text-on-surface opacity-80 cursor-not-allowed"
                   />
                 </div>
               ))}
@@ -239,18 +345,15 @@ export default function StudentProfilePage() {
           {/* Skills & Resume */}
           <section className="bg-surface-container-lowest ambient-shadow rounded-[24px] p-6 border border-outline-variant/20 flex-grow">
             <h3 className="text-[16px] leading-[24px] font-body-md text-primary font-semibold mb-6 flex items-center gap-2">
-              <span className="material-symbols-outlined text-secondary">
-                psychology
-              </span>
+              <span className="material-symbols-outlined text-secondary">psychology</span>
               Skills &amp; Resume
             </h3>
 
-            {/* Skills */}
             <label className="block text-[11px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider text-on-surface-variant mb-3">
               Skills
             </label>
             <div className="flex flex-wrap gap-2 mb-6">
-              {skillList.map((skill) => (
+              {["React", "Python", "Java", "SQL", "Git"].map((skill) => (
                 <span
                   key={skill}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-[500] font-label-md ${
@@ -260,67 +363,23 @@ export default function StudentProfilePage() {
                   }`}
                 >
                   {skill}
-                  {editing && (
-                    <button
-                      onClick={() =>
-                        setSkillList(skillList.filter((s) => s !== skill))
-                      }
-                      className="hover:text-error transition-colors ml-0.5"
-                    >
-                      <span className="material-symbols-outlined text-sm">
-                        close
-                      </span>
-                    </button>
-                  )}
                 </span>
               ))}
-              {editing && (
-                <button className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border-2 border-dashed border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary text-[13px] font-[500] transition-colors">
-                  <span className="material-symbols-outlined text-base">
-                    add
-                  </span>
-                  Add Skill
-                </button>
-              )}
             </div>
 
-            {/* Resume Upload */}
             <label className="block text-[11px] leading-[16px] font-[600] font-label-sm uppercase tracking-wider text-on-surface-variant mb-3">
               Resume (PDF)
             </label>
-            <div
-              className={`rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-colors ${
-                editing
-                  ? "border-2 border-dashed border-outline-variant hover:border-secondary-fixed cursor-pointer bg-surface-container-low/50"
-                  : "border border-error/30 bg-error-container/30"
-              }`}
-            >
-              <span
-                className={`material-symbols-outlined text-[40px] mb-3 ${
-                  editing ? "text-on-surface-variant" : "text-error"
-                }`}
-              >
-                {editing ? "cloud_upload" : "warning"}
+            <div className="rounded-3xl p-8 flex flex-col items-center justify-center text-center border border-error/30 bg-error-container/30">
+              <span className="material-symbols-outlined text-[40px] mb-3 text-error">
+                warning
               </span>
-              {editing ? (
-                <>
-                  <p className="text-[14px] font-[500] font-label-md text-primary mb-1">
-                    Drop your resume here or click to browse
-                  </p>
-                  <p className="text-[12px] font-body-md text-on-surface-variant">
-                    PDF only · Max size 5MB
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-[14px] font-[500] font-label-md text-primary mb-1">
-                    No resume uploaded yet
-                  </p>
-                  <p className="text-[12px] font-body-md text-error">
-                    Required before you can register for drives
-                  </p>
-                </>
-              )}
+              <p className="text-[14px] font-[500] font-label-md text-primary mb-1">
+                No resume uploaded yet
+              </p>
+              <p className="text-[12px] font-body-md text-error">
+                Required before you can register for drives
+              </p>
             </div>
           </section>
         </div>

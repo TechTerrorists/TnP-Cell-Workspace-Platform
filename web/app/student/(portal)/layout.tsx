@@ -9,6 +9,7 @@ const navItems = [
   { href: "/student", icon: "dashboard", label: "Dashboard" },
   { href: "/student/drives", icon: "work", label: "Drives" },
   { href: "/student/applications", icon: "assignment_turned_in", label: "Applications" },
+  { href: "/student/offers", icon: "card_giftcard", label: "Offers" },
   { href: "/student/profile", icon: "person", label: "Profile" },
 ];
 
@@ -16,6 +17,7 @@ const topNavItems = [
   { href: "/student", label: "Overview" },
   { href: "/student/drives", label: "Drives" },
   { href: "/student/applications", label: "Applications" },
+  { href: "/student/offers", label: "Offers" },
   { href: "/student/profile", label: "Profile" },
 ];
 

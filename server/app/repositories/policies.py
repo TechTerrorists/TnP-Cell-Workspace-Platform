@@ -57,10 +57,19 @@ def _validate_condition(node: dict, path: str = "condition") -> None:
 _LIST_SQL = text(
     """
     select id, season, rule_key, version, trigger, scope, condition,
-           action, on_fail_action, reason_code, is_active
+           action, on_fail_action, reason_code, is_active, created_at
     from public.policies
     where (:season is null or season = :season)
     order by rule_key, version desc
+    """
+)
+
+_GET_SQL = text(
+    """
+    select id, season, rule_key, version, trigger, scope, condition,
+           action, on_fail_action, reason_code, is_active, created_at
+    from public.policies
+    where id = :id
     """
 )
 
@@ -106,6 +115,49 @@ async def create_policy(conn: AsyncConnection, data: dict) -> dict:
             ) from exc
         raise
     return dict(result.mappings().one())
+
+
+async def get_policy(conn: AsyncConnection, policy_id: str) -> dict | None:
+    result = await conn.execute(_GET_SQL, {"id": policy_id})
+    row = result.mappings().one_or_none()
+    return dict(row) if row else None
+
+
+async def update_policy(
+    conn: AsyncConnection, policy_id: str, data: dict
+) -> dict | None:
+    if "condition" in data:
+        _validate_condition(data["condition"])
+
+    sets = []
+    params: dict = {"id": policy_id}
+
+    for field in ("action", "on_fail_action", "reason_code", "scope", "condition", "is_active"):
+        if field in data:
+            val = data[field]
+            if field in ("scope", "condition"):
+                sets.append(f"{field} = cast(:{field} as jsonb)")
+                params[field] = json.dumps(val)
+            else:
+                sets.append(f"{field} = :{field}")
+                params[field] = val
+
+    if not sets:
+        return await get_policy(conn, policy_id)
+
+    sets.append("updated_at = now()")
+    sql = text(f"update public.policies set {', '.join(sets)} where id = :id returning *")
+    result = await conn.execute(sql, params)
+    row = result.mappings().one_or_none()
+    return dict(row) if row else None
+
+
+async def deactivate_policy(conn: AsyncConnection, policy_id: str) -> bool:
+    result = await conn.execute(
+        text("update public.policies set is_active = false, updated_at = now() where id = :id"),
+        {"id": policy_id},
+    )
+    return result.rowcount > 0
 
 
 async def active_apply_policies(season: str) -> list[dict]:

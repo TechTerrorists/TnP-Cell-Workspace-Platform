@@ -41,14 +41,60 @@ export interface Application {
   applied_at: string;
 }
 
+export interface StudentProfile {
+  id: string;
+  user_id: string;
+  roll_number: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  gender: string | null;
+  reservation_category: string | null;
+  cgpa: number | null;
+  active_backlog_count: number;
+  attendance_percent: number | null;
+  department_id: string;
+  batch_id: string;
+  department_code: string;
+  department_name: string;
+  batch_label: string;
+  graduation_year: number;
+  season: string;
+}
+
+export interface StudentOffer {
+  id: string;
+  ctc_amount: number;
+  offer_type: string;
+  status: string;
+  company_name: string;
+  job_profile_title: string;
+  tier_code: string;
+  tier_label: string;
+  job_profile_id: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+interface DashboardResponse {
+  profile: StudentProfile;
+  eligibility: EligibleDrive[];
+  applications: Application[];
+  offers: StudentOffer[];
+}
+
 interface EligibilityStoreValue {
+  profile: StudentProfile | null;
   drives: EligibleDrive[];
   applications: Application[];
+  offers: StudentOffer[];
   loading: boolean;
   error: string | null;
   lastFetchedAt: Date | null;
   refresh: () => void;
   markApplied: (jobProfileId: string) => void;
+  saveProfile: (data: Partial<StudentProfile>) => Promise<void>;
+  respondToOffer: (offerId: string, decision: "accepted" | "declined") => Promise<void>;
 }
 
 const EligibilityStoreContext = createContext<EligibilityStoreValue | null>(
@@ -60,8 +106,10 @@ export function EligibilityStoreProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [drives, setDrives] = useState<EligibleDrive[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [offers, setOffers] = useState<StudentOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastFetchedAt, setLastFetchedAt] = useState<Date | null>(null);
@@ -91,17 +139,38 @@ export function EligibilityStoreProvider({
     });
   }, []);
 
+  const saveProfile = useCallback(async (data: Partial<StudentProfile>) => {
+    const updated = await apiFetch<StudentProfile>("/api/v1/me/profile", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+    setProfile(updated);
+  }, []);
+
+  const respondToOffer = useCallback(async (offerId: string, decision: "accepted" | "declined") => {
+    await apiFetch(`/api/v1/me/offers/${offerId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ decision }),
+    });
+    setOffers((prev) =>
+      prev.map((o) =>
+        o.id === offerId
+          ? { ...o, status: decision, decided_at: new Date().toISOString() }
+          : o
+      )
+    );
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
-      apiFetch<EligibleDrive[]>("/api/v1/me/eligibility"),
-      apiFetch<Application[]>("/api/v1/applications"),
-    ])
-      .then(([elig, apps]) => {
+    apiFetch<DashboardResponse>("/api/v1/me/dashboard")
+      .then((res) => {
         if (cancelled) return;
-        setDrives(elig);
-        setApplications(apps);
+        setProfile(res.profile);
+        setDrives(res.eligibility);
+        setApplications(res.applications);
+        setOffers(res.offers ?? []);
         setError(null);
         setLastFetchedAt(new Date());
         hasData.current = true;
@@ -124,13 +193,17 @@ export function EligibilityStoreProvider({
   return (
     <EligibilityStoreContext.Provider
       value={{
+        profile,
         drives,
         applications,
+        offers,
         loading,
         error,
         lastFetchedAt,
         refresh,
         markApplied,
+        saveProfile,
+        respondToOffer,
       }}
     >
       {children}

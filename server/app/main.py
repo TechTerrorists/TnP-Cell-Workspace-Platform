@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.db import dispose_engines, init_engines
 from app.core.exceptions import register_exception_handlers
-from app.routers import applications, auth, drives, health, institution, policies, setup
+from app.routers import applications, auth, drives, health, institution, me, policies, recruiter, setup
 
 
 @asynccontextmanager
@@ -40,6 +40,8 @@ def create_app() -> FastAPI:
     app.include_router(drives.router, prefix=settings.api_v1_prefix)
     app.include_router(policies.router, prefix=settings.api_v1_prefix)
     app.include_router(applications.router, prefix=settings.api_v1_prefix)
+    app.include_router(me.router, prefix=settings.api_v1_prefix)
+    app.include_router(recruiter.router, prefix=settings.api_v1_prefix)
     return app
 
 

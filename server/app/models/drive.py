@@ -38,6 +38,15 @@ class PolicyOut(BaseModel):
     is_active: bool
 
 
+class PolicyUpdate(BaseModel):
+    action: PolicyAction | None = None
+    on_fail_action: PolicyAction | None = None
+    reason_code: str | None = None
+    scope: dict[str, Any] | None = None
+    condition: dict[str, Any] | None = None
+    is_active: bool | None = None
+
+
 class JobProfileIn(BaseModel):
     tier_code: str
     title: str = Field(min_length=1, max_length=128)

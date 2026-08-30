@@ -44,9 +44,12 @@ export default async function DashboardLayout({
     if (principal.roles.includes("student")) {
       redirect("/student");
     }
+    if (principal.roles.includes("company_recruiter")) {
+      redirect("/recruiter");
+    }
     return (
       <AccessDenied
-        errorMessage="The recruiter portal is not available yet. Please contact your T&P Cell."
+        errorMessage="No portal available for your role. Please contact your T&P Cell."
       />
     );
   }

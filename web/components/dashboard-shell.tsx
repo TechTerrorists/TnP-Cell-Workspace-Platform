@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 
 const navItems = [
   { href: "/", icon: "dashboard", label: "Dashboard" },
+  { href: "/policies", icon: "policy", label: "Policies" },
   { href: "/eligibility", icon: "fact_check", label: "Eligibility" },
   { href: "/offers", icon: "assignment_turned_in", label: "Offers" },
   { href: "/reports", icon: "analytics", label: "Reports" },
@@ -14,6 +15,7 @@ const navItems = [
 
 const topNavItems = [
   { href: "/", label: "Overview" },
+  { href: "/policies", label: "Policies" },
   { href: "/eligibility", label: "Eligibility" },
   { href: "/offers", label: "Offers" },
   { href: "/reports", label: "Reports" },

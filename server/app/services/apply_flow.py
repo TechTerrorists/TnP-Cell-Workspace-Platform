@@ -1,3 +1,4 @@
+import asyncio
 import json
 from dataclasses import asdict
 from uuid import UUID
@@ -35,9 +36,6 @@ def _result_dict(result) -> dict:
 
 
 async def eligibility_dashboard(student_id: UUID) -> list[dict]:
-    # O(1)-ish DB round trips regardless of drive count (evalFunc.md §9):
-    # student-side context and the bulk job-profile query run concurrently,
-    # then a pure in-process evaluation loop resolves each profile.
     student_side, profiles = await students_repo.load_dashboard_data(student_id)
 
     out: list[dict] = []
@@ -59,6 +57,18 @@ async def eligibility_dashboard(student_id: UUID) -> list[dict]:
             }
         )
     return out
+
+
+async def student_dashboard(student_id: UUID) -> tuple[dict, list[dict], list[dict]]:
+    """Bulk endpoint: profile + eligibility + applications in one call."""
+    profile_task = students_repo.get_student_profile_by_student_id(student_id)
+    eligibility_task = eligibility_dashboard(student_id)
+    applications_task = applications_repo.list_for_student(student_id)
+
+    profile, eligibility, applications = await asyncio.gather(
+        profile_task, eligibility_task, applications_task
+    )
+    return profile, eligibility, applications
 
 
 async def apply(student_id: UUID, job_profile_id: UUID) -> dict:

@@ -48,7 +48,20 @@ _DEBARMENTS_SQL = text(
     from public.debarments
     where student_id = :student_id
       and (expires_at is null or expires_at > now())
-      and (starts_at is null or starts_at <= now())
+    """
+)
+
+_GET_STUDENT_PROFILE = text(
+    """
+    select s.id, s.user_id, s.roll_number, s.full_name, s.email, s.phone,
+           s.gender, s.reservation_category, s.cgpa, s.active_backlog_count,
+           s.attendance_percent, s.department_id, s.batch_id,
+           d.code as department_code, d.name as department_name,
+           b.label as batch_label, b.graduation_year, b.season
+    from public.students s
+    join public.departments d on d.id = s.department_id
+    join public.batches b on b.id = s.batch_id
+    where s.user_id = :user_id
     """
 )
 
@@ -269,3 +282,68 @@ async def get_student_user_id(student_id: UUID) -> UUID:
             status_code=404,
         )
     return user_id
+
+
+async def get_student_profile_by_user_id(user_id: UUID) -> dict:
+    async with service_connection() as conn:
+        row = (
+            await conn.execute(_GET_STUDENT_PROFILE, {"user_id": str(user_id)})
+        ).mappings().first()
+    if row is None:
+        raise ApiError("Student profile not found", code="STUDENT_NOT_FOUND", status_code=404)
+    return dict(row)
+
+
+async def update_student_profile(user_id: UUID, profile_data: dict) -> dict:
+    async with service_connection() as conn:
+        row = (
+            await conn.execute(_GET_STUDENT_PROFILE, {"user_id": str(user_id)})
+        ).mappings().first()
+    if row is None:
+        raise ApiError("Student profile not found", code="STUDENT_NOT_FOUND", status_code=404)
+
+    student_id = row["id"]
+    allowed_fields = {"full_name", "phone", "gender", "reservation_category"}
+    updates = {k: v for k, v in profile_data.items() if k in allowed_fields}
+    if not updates:
+        return dict(row)
+
+    set_clauses = ", ".join(f"{k} = :{k}" for k in updates)
+    updates["student_id"] = student_id
+
+    async with service_connection() as conn:
+        await conn.execute(
+            text(
+                f"update public.students set {set_clauses}, updated_at = now() "
+                "where id = :student_id"
+            ),
+            updates,
+        )
+        await conn.commit()
+
+    return await get_student_profile_by_user_id(user_id)
+
+
+_STUDENT_PROFILE_BY_ID = text(
+    """
+    select s.id, s.user_id, s.roll_number, s.full_name, s.email, s.phone,
+           s.gender, s.reservation_category, s.cgpa, s.active_backlog_count,
+           s.attendance_percent, s.department_id, s.batch_id,
+           d.code as department_code, d.name as department_name,
+           b.label as batch_label, b.graduation_year, b.season
+    from public.students s
+    join public.departments d on d.id = s.department_id
+    join public.batches b on b.id = s.batch_id
+    where s.id = :student_id
+    """
+)
+
+
+async def get_student_profile_by_student_id(student_id: UUID) -> dict:
+    async with service_connection() as conn:
+        row = (
+            await conn.execute(_STUDENT_PROFILE_BY_ID, {"student_id": student_id})
+        ).mappings().first()
+    if row is None:
+        raise ApiError("Student profile not found", code="STUDENT_NOT_FOUND", status_code=404)
+    return dict(row)

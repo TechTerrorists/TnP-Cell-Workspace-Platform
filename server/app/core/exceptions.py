@@ -55,6 +55,11 @@ class ConflictError(ApiError):
     code = "CONFLICT"
 
 
+class NotFoundError(ApiError):
+    status_code = 404
+    code = "NOT_FOUND"
+
+
 def _error_payload(error: ApiError) -> dict:
     body: dict[str, Any] = {"code": error.code, "message": error.message}
     if error.details is not None:
