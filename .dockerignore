@@ -1,0 +1,11 @@
+.git
+node_modules
+.next
+*.md
+.env
+.env.local
+web/node_modules
+web/.next
+server/.venv
+server/__pycache__
+deployments/
